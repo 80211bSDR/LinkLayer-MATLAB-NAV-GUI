@@ -1,80 +1,59 @@
-function st = dtxMACLayer(st,frt)
-% DTX_MAC_Layer Wait DIFS and Random Backoff Time
+function st = dtxMACLayer(nrt)
+% dtxMACLayer: Wait DIFS and Random Backoff Time while performing Energy Detection
+% DIFS and backoff are timed in seconds. dtxMACLayerSlot times them in slots.
+% Function Arguments:
+% nrt: Number of ReTransmissions of the current packet so far
+% st:  Next DTx State
 
-global usrpFrameLength DIFS cMin energyThreshold txGain rxGain aip ...
-    centerFreqTx centerFreqRx intFactor decFactor vm energySamples
+% setting global variables
+global cMin aip vm
 
-persistent k;
-persistent swapFreqFlag;
-if isempty(k),    k = uint8(1);                 end
-if isempty(swapFreqFlag),    swapFreqFlag = 1;                 end
+% trx: Function Handle to transceive() function for this IP Address
+trx = str2func(sprintf('transceive%3d_mex',aip));
 
+% trb: Random Backoff time left; k: Random Backoff Duration Exponent
+k   = min(nrt+1,3);
+trb = randi(2^k-1)*cMin;
 
-%Random Backoff time
-if frt
-    k=uint8(min(k+1,3));
-else
-    k=uint8(1);
-end
-trb = randi((2^(k))-1)*cMin;
-
-
-% hft: Function Handle to transceive() function for this IP Address
-trx = eval(sprintf('@transceive%3d_mex',aip));
-
-if (st==uint8(111))
-    
-    % Frame Ready; Start Timer for DIFS
-    % if (vm), fprintf('Entering DIFS state..\n'); end
-    tic; t = 0;
-    EnrFlg  = logical(false(1));
-    % Wait for DIFS
-    while t < DIFS
-        t=toc;
-        % ft:  Terminal Flag to release System objects
-        ft  = logical(false(1));
-        % db:  Blank Data: For putting on Transmit Buffer while in a Rx Major State
-        db  = complex(zeros(usrpFrameLength,1));
-        df = trx(db,ft,txGain,rxGain,centerFreqTx,centerFreqRx,intFactor,decFactor,swapFreqFlag);
-        if (sum(abs(df).^2)> energyThreshold)
-            if (vm), fprintf('Energy detected in DIFS state, Backing off!!\n'); end
-            tic;
-            EnrFlg=logical(true(1));
-        end
-    end
-    % if (vm), fprintf('...DIFS ends.\n'); end
-end
-
-% %Virtual Carrier Sensing
-% tic; t = 0;
-% if EnrFlg == 1
-%     while t < 1
-%         t=toc;
-%     end
-% end
-
-% Reset Timer for Random Backoff
-% if (vm), fprintf('Entering Random Backoff state..\n'); end
-tic; t = 0;
-
-% Random Backoff
-ft=logical(false(1));
-tstop_rb = 0; % Backoff epoch
-while t < trb
-    t=toc;
-    % db:  Blank Data: For putting on Transmit Buffer while in a Rx Major State
-    db  = complex(zeros(usrpFrameLength,1));
-    df = trx(db,ft,txGain,rxGain,centerFreqTx,centerFreqRx,intFactor,decFactor,1);
-    % energySamples = [energySamples sum(abs(df).^2)];
-    if (sum(abs(df).^2)> energyThreshold)
+waitDIFS(trx);
+t0 = tic;
+while (trb>0)
+    fbs = channelBusy(trx);
+    trb = trb-toc(t0);
+    if (fbs)
+        % Freeze the backoff until the channel is idle for DIFS again
         if (vm), fprintf('Energy detected in Random Backoff state, Backing off!!\n'); end
-        tstop_rb=toc;
-        tic; t=0;
-        trb=trb-tstop_rb;
+        waitDIFS(trx);
+    end
+    t0 = tic;
+end
+
+st = uint8(121); %prm.DTxStateTransmitHeader
+end % END FUNCTION DTXMACLAYER
+
+function waitDIFS(trx)
+% WAITDIFS: Returns once the channel has been idle for DIFS
+global DIFS vm
+% fbl: Flag Busy in Last frame
+fbl = false;
+td  = tic;
+while (toc(td)<DIFS)
+    if channelBusy(trx)
+        if (vm && ~fbl), fprintf('Energy detected in DIFS state, Backing off!!\n'); end
+        fbl = true;
+        td  = tic;
+    else
+        fbl = false;
     end
 end
-% if (vm), fprintf('...Random Backoff ends.\n'); end
+end % END FUNCTION WAITDIFS
 
-st = uint8(121); %prm.DTxStateTransmitHeader;
-
-end
+function fbs = channelBusy(trx)
+% CHANNELBUSY: Fetches a USRP frame, listening on the Tx Center Frequency
+global usrpFrameLength txGain rxGain centerFreqTx centerFreqRx intFactor decFactor ...
+    energyThreshold
+% db:  Blank Data: For putting on Transmit Buffer while sensing the channel
+db  = complex(zeros(usrpFrameLength,1));
+df  = trx(db,false,txGain,rxGain,centerFreqTx,centerFreqRx,intFactor,decFactor,1);
+fbs = (sum(abs(df).^2)>energyThreshold);
+end % END FUNCTION CHANNELBUSY

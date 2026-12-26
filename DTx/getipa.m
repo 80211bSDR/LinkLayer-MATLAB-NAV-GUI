@@ -1,11 +1,5 @@
 function ipa = getipa()
-ipa = uint8(0); %#ok<NASGU>
-[r,hst] = system('hostname');
-if (r)
-    if (ispc), hst=getenv('COMPUTERNAME');
-    else hst=getenv('HOSTNAME'); end
-end % END IF ~R
+% GETIPA: Last 3 digits of the IP address of the USRP attached to this machine
 f = findsdru;
-ipa = uint8(str2double(strrep(f.IPAddress(end-4:end),'.','')));
-return;
+ipa = uint8(str2double(strrep(f(1).IPAddress(end-4:end),'.','')));
 end % END FUNCTION GETIPA

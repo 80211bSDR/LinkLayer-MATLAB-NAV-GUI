@@ -31,7 +31,6 @@ if ft
     % Release System objects: only on final call to DDD()
     release(hdm);
     release(hds);
-    %clear('hdm','hds'); %Not supported for code generation
 else
     % Despreading 
     mtx(1:spreadFactor,1:64) = reshape(dfr, spreadFactor, 64); 

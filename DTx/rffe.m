@@ -54,7 +54,6 @@ if ft
     release(he);
     release(hf);
     release(hrr);
-    %clear('ha','he','hf','hrr'); %Not supported for code generation
 else
     % Automatic Gain Control (AGC)
     tmp = step(ha,df);

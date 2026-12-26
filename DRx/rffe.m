@@ -23,8 +23,6 @@ persistent hf;
 persistent hrr;
 % Initialize Persistent Data: Only on first call to RFFE()
 if isempty(ha)
-%     ha = comm.AGC('DetectorMethod','Rectifier','LoopMethod','Logarithmic', ...
-%         'MaximumGain',30,'StepSize',cas,'UpdatePeriod',cau);
     ha = comm.AGC('MaxPowerGain',30,'AdaptationStepSize',cas);
 end % END IF ISEMPTY(HA)
 if isempty(hd)
@@ -56,7 +54,6 @@ if ft
     release(he);
     release(hf);
     release(hrr);
-    %clear('ha','he','hf','hrr'); %Not supported for code generation
 else
     % Automatic Gain Control (AGC)
     tmp = step(ha,df);
